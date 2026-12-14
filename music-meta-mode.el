@@ -1,14 +1,15 @@
 ;;; music-meta-mode.el --- Edit mp3 metadata with ffmpeg  -*- lexical-binding: t; -*-
 
+;; Package-Requires: ((emacs "29.1"))
+;; Keywords: multimedia
+
 ;;; Commentary:
 
 ;; M-x music-meta-open RET file.mp3 RET, edit the fields, C-c C-c to save.
-;; RET on an .mp3 in Dired opens the same buffer.
 
 ;;; Code:
 
 (require 'json)
-(require 'seq)
 
 (defgroup music-meta nil
   "Edit mp3 metadata."
@@ -81,7 +82,9 @@
 
 (defun music-meta--render ()
   "Insert the file path and metadata fields into the buffer."
-  (let* ((width (1+ (apply #'max (mapcar (lambda (f) (length (car f)))
+  (let* ((line (line-number-at-pos))
+         (col (current-column))
+         (width (1+ (apply #'max (mapcar (lambda (f) (length (car f)))
                                         music-meta-fields))))
          (inhibit-read-only t))
     (erase-buffer)
@@ -95,7 +98,17 @@
                           'rear-nonsticky t))
       (insert (or (cdr (assoc (cdr field) music-meta--tags)) ""))
       (insert (propertize "\n" 'read-only t 'rear-nonsticky t)))
-    (goto-char (point-min))))
+    (goto-char (point-min))
+    (forward-line (1- line))
+    (move-to-column col)
+    (set-buffer-modified-p nil)))
+
+(defun music-meta--check-tools ()
+  "Error if ffmpeg or ffprobe is missing."
+  (unless (executable-find "ffmpeg")
+    (user-error "ffmpeg not found"))
+  (unless (executable-find "ffprobe")
+    (user-error "ffprobe not found")))
 
 (defun music-meta-revert (&rest _)
   "Reload tags from disk and redraw the buffer."
@@ -120,11 +133,12 @@
 (defun music-meta-open (file)
   "Open FILE's metadata in a `music-meta-mode' buffer."
   (interactive "fMp3 file: ")
-  (let ((buffer (get-buffer-create
-                 (format "*music-meta: %s*" (file-name-nondirectory file)))))
+  (music-meta--check-tools)
+  (let* ((file (file-truename file))
+         (buffer (get-buffer-create (format "*music-meta: %s*" file))))
     (with-current-buffer buffer
       (music-meta-mode)
-      (setq music-meta--file (expand-file-name file))
+      (setq music-meta--file file)
       (music-meta-revert))
     (pop-to-buffer buffer)))
 
@@ -140,7 +154,8 @@
 
 (define-derived-mode music-meta-mode text-mode "Music-Meta"
   "Major mode for editing mp3 metadata with ffmpeg."
-  (setq-local revert-buffer-function #'music-meta-revert))
+  (setq-local revert-buffer-function #'music-meta-revert)
+  (setq-local buffer-undo-list t))
 
 (provide 'music-meta-mode)
 
