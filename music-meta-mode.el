@@ -3,11 +3,10 @@
 ;;; Commentary:
 
 ;; M-x music-meta-open RET file.mp3 RET, edit the fields, C-c C-c to save.
-;; RET on an .mp3 in dired opens the same buffer.
+;; RET on an .mp3 in Dired opens the same buffer.
 
 ;;; Code:
 
-(require 'dired)
 (require 'json)
 (require 'seq)
 
@@ -143,23 +142,9 @@
   "Major mode for editing mp3 metadata with ffmpeg."
   (setq-local revert-buffer-function #'music-meta-revert))
 
-(defun music-meta--dired-find-file ()
-  "Open mp3 files in `music-meta-mode', otherwise fall back to Dired."
-  (interactive)
-  (let ((file (dired-get-file-for-visit)))
-    (if (and (string-match-p "\\.mp3\\'" file) (file-regular-p file))
-        (music-meta-open file)
-      (call-interactively #'dired-find-file))))
-
-;;;###autoload
-(define-minor-mode music-meta-dired-mode
-  "Open mp3 files in `music-meta-mode' from Dired."
-  :lighter nil
-  :keymap (let ((map (make-sparse-keymap)))
-            (define-key map [remap dired-find-file] #'music-meta--dired-find-file)
-            map))
-
-(add-hook 'dired-mode-hook #'music-meta-dired-mode)
+;; (with-eval-after-load 'dired-open
+;;   (add-hook 'dired-open-functions #'dired-open-call-function-by-extension)
+;;   (add-to-list 'dired-open-extensions-elisp '("mp3" . music-meta-open)))
 
 (provide 'music-meta-mode)
 
