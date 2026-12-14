@@ -142,10 +142,6 @@
   "Major mode for editing mp3 metadata with ffmpeg."
   (setq-local revert-buffer-function #'music-meta-revert))
 
-;; (with-eval-after-load 'dired-open
-;;   (add-hook 'dired-open-functions #'dired-open-call-function-by-extension)
-;;   (add-to-list 'dired-open-extensions-elisp '("mp3" . music-meta-open)))
-
 (provide 'music-meta-mode)
 
 ;;; music-meta-mode.el ends here
