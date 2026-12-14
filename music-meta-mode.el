@@ -25,10 +25,17 @@
   "Fields shown in `music-meta-mode', as (LABEL . FFMPEG-KEY)."
   :type '(alist :key-type string :value-type string))
 
+(defface music-meta-label '((t :inherit font-lock-keyword-face))
+  "Face for field labels.")
+
+(defface music-meta-file '((t :inherit font-lock-comment-face))
+  "Face for the file line.")
+
 (defvar-local music-meta--file nil)
 (defvar-local music-meta--tags nil)
 
 (defun music-meta--probe (file)
+  "Return (KEY . VALUE) tags of FILE via ffprobe."
   (with-temp-buffer
     (unless (zerop (call-process "ffprobe" nil t nil
                                  "-v" "error" "-print_format" "json"
@@ -43,6 +50,7 @@
               music-meta-fields))))
 
 (defun music-meta--write (file tags)
+  "Write TAGS to FILE with ffmpeg, replacing the original file."
   (let ((tmp (make-temp-file
               (expand-file-name ".music-meta-" (file-name-directory file))
               nil ".mp3"))
@@ -62,6 +70,7 @@
         (delete-file tmp)))))
 
 (defun music-meta--collect ()
+  "Parse buffer into (KEY . VALUE) tags."
   (let (result)
     (save-excursion
       (goto-char (point-min))
@@ -72,23 +81,31 @@
     (nreverse result)))
 
 (defun music-meta--render ()
-  (let* ((width (apply #'max (mapcar (lambda (f) (length (car f)))
-                                     music-meta-fields)))
+  "Insert the file path and metadata fields into the buffer."
+  (let* ((width (1+ (apply #'max (mapcar (lambda (f) (length (car f)))
+                                        music-meta-fields))))
          (inhibit-read-only t))
     (erase-buffer)
-    (insert (format "File: %s\n\n" music-meta--file))
+    (insert (propertize (format "File: %s" music-meta--file)
+                        'face 'music-meta-file 'read-only t
+                        'rear-nonsticky t)
+            (propertize "\n\n" 'read-only t 'rear-nonsticky t))
     (dolist (field music-meta-fields)
-      (insert (format (format "%%-%ds %%s\n" width)
-                      (concat (car field) ":")
-                      (or (cdr (assoc (cdr field) music-meta--tags)) ""))))
+      (insert (propertize (format (format "%%-%ds  " width) (concat (car field) ":"))
+                          'face 'music-meta-label 'read-only t
+                          'rear-nonsticky t))
+      (insert (or (cdr (assoc (cdr field) music-meta--tags)) ""))
+      (insert (propertize "\n" 'read-only t 'rear-nonsticky t)))
     (goto-char (point-min))))
 
 (defun music-meta-revert (&rest _)
+  "Reload tags from disk and redraw the buffer."
   (interactive)
   (setq music-meta--tags (music-meta--probe music-meta--file))
   (music-meta--render))
 
 (defun music-meta-save ()
+  "Write changed fields to the mp3 and redraw the buffer."
   (interactive)
   (let ((changed nil))
     (dolist (tag (music-meta--collect))
@@ -102,6 +119,7 @@
 
 ;;;###autoload
 (defun music-meta-open (file)
+  "Open FILE's metadata in a `music-meta-mode' buffer."
   (interactive "fMp3 file: ")
   (let ((buffer (get-buffer-create
                  (format "*music-meta: %s*" (file-name-nondirectory file)))))
@@ -111,16 +129,22 @@
       (music-meta-revert))
     (pop-to-buffer buffer)))
 
+(defun music-meta-quit ()
+  "Kill this buffer and its window."
+  (interactive)
+  (quit-window t))
+
 (defvar-keymap music-meta-mode-map
   "C-c C-c" #'music-meta-save
   "C-c C-k" #'music-meta-revert
-  "C-c C-q" #'quit-window)
+  "C-c C-q" #'music-meta-quit)
 
 (define-derived-mode music-meta-mode text-mode "Music-Meta"
   "Major mode for editing mp3 metadata with ffmpeg."
   (setq-local revert-buffer-function #'music-meta-revert))
 
 (defun music-meta--dired-find-file ()
+  "Open mp3 files in `music-meta-mode', otherwise fall back to Dired."
   (interactive)
   (let ((file (dired-get-file-for-visit)))
     (if (and (string-match-p "\\.mp3\\'" file) (file-regular-p file))
@@ -129,7 +153,7 @@
 
 ;;;###autoload
 (define-minor-mode music-meta-dired-mode
-  "Open mp3 files in `music-meta-mode' from dired."
+  "Open mp3 files in `music-meta-mode' from Dired."
   :lighter nil
   :keymap (let ((map (make-sparse-keymap)))
             (define-key map [remap dired-find-file] #'music-meta--dired-find-file)
